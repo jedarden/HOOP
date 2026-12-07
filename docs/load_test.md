@@ -1,16 +1,9 @@
 # HOOP Load Test Infrastructure
 
-> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
-> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
-> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
-> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
-> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
-> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
-> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
-> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
-> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
-> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
-> stay as a record of the old pipeline until the port replaces them.
+HOOP's load test targets the Phase 2 exit gate (plan §10). The
+ardenone-cluster CI port is pending under `declarat-33d4f455`; a successful
+HOOP load-test workflow has not yet been verified in namespace `ci`.
+Run the test locally until a real push proves the port.
 
 ## Overview
 
@@ -76,75 +69,30 @@ cargo test --test load_test test_medium_scale_load_test -- --nocapture
 HOOP_LOAD_TEST_FULL_SCALE=1 cargo test --test load_test test_full_scale_load_test -- --ignored --nocapture
 ```
 
-### Argo Workflows (CI/CD)
+### Argo Workflows status
 
-The load test runs via Argo Workflows in the `iad-ci` cluster.
+The GitOps source for any ported load-test step is
+`declarative-config/k8s/ardenone-cluster/ci/`. It must follow the `ci` lane
+header in `declarative-config/docs/spot-exit/ci-skeleton.md`. There is no
+approved manual cluster submission path in this guide.
 
-#### Submitting a workflow
-
-```bash
-# Medium-scale (quick validation)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-load-test-medium-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-load-test
-  arguments:
-    parameters:
-      - name: scale
-        value: medium
-EOF
-
-# Full-scale (release validation)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-load-test-full-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-load-test
-  arguments:
-    parameters:
-      - name: scale
-        value: full
-EOF
-```
-
-#### Checking workflow status
+After a real code push, inspect the matching workflow read-only:
 
 ```bash
-# List recent workflows
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig \
-  get workflows -n argo-workflows --sort-by=.metadata.creationTimestamp | tail -20
-
-# Get workflow logs
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig \
-  logs -n argo-workflows <pod-name> -c main
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
 ```
 
-## CI Integration
+Match the revision and require `Succeeded` plus the full 20 × 5 × 300
+performance budget before counting this as the Phase 2 exit gate.
 
-### GitHub Actions (Deprecated)
+## CI integration
 
-GitHub Actions workflows exist at `.github/workflows/load-test.yml` but are **disabled** per project instructions. All CI/CD runs via Argo Workflows.
-
-### Argo Workflows
-
-The `hoop-load-test` WorkflowTemplate is defined in `.argo/workflowtemplates/hoop-load-test.yaml`.
-
-**Usage tiers:**
-
-| Tier | Trigger | Scale | Blocking |
-|------|---------|-------|----------|
-| PR | Pull request | Medium (5×2×50) | No (`continue-on-error: true`) |
-| Main | Push to main | Full (20×5×300) | No (`continue-on-error: true`) |
-| Release | Tag push (`v*`) | Full (20×5×300) | **Yes** (required for release) |
+The shared ardenone-cluster lane is triggered by Forgejo push events. Its
+HOOP route is not yet installed. There is no GitHub Actions deployment path
+or active local `.argo/` template for this test.
 
 ## Test Files
 
@@ -152,8 +100,7 @@ The `hoop-load-test` WorkflowTemplate is defined in `.argo/workflowtemplates/hoo
 |------|---------|
 | `hoop-daemon/src/load_test.rs` | Load test library (config, generator, runner) |
 | `hoop-daemon/tests/load_test.rs` | Integration tests |
-| `.github/workflows/load-test.yml` | GitHub Actions (deprecated, reference only) |
-| `.argo/workflowtemplates/hoop-load-test.yaml` | Argo WorkflowTemplate |
+| `declarative-config/k8s/ardenone-cluster/ci/` | GitOps CI source after port |
 
 ## Implementation Details
 
@@ -228,20 +175,12 @@ resources:
 
 These limits are sufficient for the full-scale test. The daemon should stay well under the 400MB RSS ceiling even at full scale.
 
-## CI Job Exit Behavior
+## CI job exit behavior
 
-The load test CI job **fails** when any of the following conditions are met:
-
-1. **API latency exceeds 500ms**: Any API call takes longer than the responsiveness budget
-2. **Memory exceeds 400MB**: Daemon RSS exceeds the memory ceiling
-3. **WS fan-out lag exceeds 100ms**: WebSocket broadcast to all clients takes too long
-
-The failure is enforced at two levels:
-
-1. **Rust integration test**: `load_test_ci_performance_budgets` in `hoop-daemon/tests/load_test_integration.rs` calls `PerformanceReport::assert_budgets()` which returns an error if budgets are exceeded
-2. **Shell script**: `.github/scripts/run-performance-budget-test.sh` exits with code 1 when the Rust test fails, causing the Argo workflow to fail
-
-This ensures that performance budget violations block merge per the Phase 2 exit gate requirement.
+The local integration test must exit nonzero when a performance budget is
+exceeded. The ported Argo workflow must preserve that exit status and report
+a failed phase; this is not yet verified on ardenone-cluster. Record the
+actual workflow result before counting it as a release or phase gate.
 
 ## Plan Reference
 

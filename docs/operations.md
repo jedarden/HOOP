@@ -884,630 +884,77 @@ rm -rf ~/.hoop
 rm ~/.local/bin/hoop
 ```
 
-## Release Playbook
+## Release playbook
 
-> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
-> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
-> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
-> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
-> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
-> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
-> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
-> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
-> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
-> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
-> stay as a record of the old pipeline until the port replaces them.
+HOOP is pre-release. Its push CI and weekly security scan are being ported to
+Argo Workflows on **ardenone-cluster**, namespace `ci`, under
+`declarat-33d4f455` (move-list row 34). No HOOP route exists in the
+`ci-generic-sensor` yet. A push or tag is not a release gate until a workflow
+for that exact revision succeeds. See [CI setup](ci-test-setup.md) and
+[webhook setup](webhook-setup.md).
 
-This section documents the end-to-end release process for HOOP, from version bump to post-release verification.
+### Before a release
 
-> **Note:** The full CI/CD pipeline (GitHub releases with binaries) is planned but not yet implemented. Currently, only Docker image builds are automated via `hoop-build.yaml`. See "Current State" below.
+1. Record the intended version and exact commit in the owning bead.
+2. Run the required local verification against that commit: full `cargo test`,
+   `cargo clippy -- -D warnings`, `cargo fmt --check`, web checks, and
+   `hoop status --json | jq .` as required by the active phase gate.
+3. Once the port is live, inspect the matching HOOP workflow in `ci` and
+   confirm `Succeeded`. A successful webhook delivery alone is insufficient.
+4. Build and verify versioned binary and image artifacts through the
+   approved release flow. Pin an image by semver tag or digest; never use
+   a floating image tag.
+5. Record the artifact digest, verification evidence, and rollback version
+   in the owning bead before delivery.
 
-### Prerequisites
-
-- **GitHub access:** Write access to `jedarden/HOOP` (for releases and manual binary uploads)
-- **Argo Workflows access:** read-only `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci` (CI moved off the retired `iad-ci` cluster; HOOP's pipeline is NEEDS-PORT there, tracked by declarat-33d4f455)
-- **Docker Hub access:** `ronaldraygun/hoop` repository (automated via `docker-hub-registry` secret)
-- **Workspace:** Clean git working directory (no uncommitted changes)
-
-### Current State
-
-The following automation exists today:
-
-| Workflow | Status | What it does |
-|----------|--------|--------------|
-| `hoop-build` | ✅ Implemented | Docker build → `ronaldraygun/hoop:latest` |
-| `hoop-ci` | ❌ Not implemented | Planned: CI checks + binary build + GitHub Release |
-
-Until `hoop-ci` is implemented, binary releases must be done manually (see "Manual Binary Release" below).
-
-### Release Process
-
-#### 1. Update CHANGELOG
-
-Move all entries from `[Unreleased]` to the new version section. Follow [SemVer](https://semver.org/) for version bump kind:
-
-- **MAJOR** (`1.0.0` → `2.0.0`): Breaking changes, no backwards compatibility
-- **MINOR** (`1.0.0` → `1.1.0`): Additive/backwards-compatible changes
-- **PATCH** (`1.0.0` → `1.0.1`): Bug fixes without schema shape changes
+Read-only workflow inspection:
 
 ```bash
-# Edit CHANGELOG.md
-vim CHANGELOG.md
-
-# Change header from:
-## [Unreleased]
-
-# To:
-## [0.2.0] — 2026-04-29
-
-# Create new [Unreleased] section at top
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
 ```
 
-#### 2. Bump versions
+### Rollback
 
-HOOP uses a workspace version scheme. Update both Rust and Node.js versions:
+If a released version fails, select the last verified versioned artifact.
+Update the deployment's GitOps manifest in `declarative-config`, commit and
+push to `origin`, and let ArgoCD reconcile. Record the affected manifest,
+commit, observed health, and follow-up fix on the HOOP owning bead. Do not
+change an ArgoCD-managed object with a direct kubectl mutation.
+
+## Security scanning
+
+The ardenone-cluster security scan is part of the HOOP CI port and is not yet
+an active release gate. The intended checks are `cargo audit`, `pnpm audit`,
+Trivy source scanning, and a scan of a pinned image. The weekly
+`hoop-security-scan-weekly` CronWorkflow also needs the port and must be
+verified in namespace `ci` before it is treated as scheduled coverage.
+
+### Inspect scan results
 
 ```bash
-# Bump Cargo.toml workspace version
-vim Cargo.toml
-# Change: version = "0.1.0" → version = "0.2.0"
-
-# Bump hoop-ui/web/package.json version
-vim hoop-ui/web/package.json
-# Change: "version": "0.1.0" → "0.2.0"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get cronworkflow hoop-security-scan-weekly
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
 ```
 
-#### 3. Commit and tag
-
-```bash
-# Stage changes
-git add CHANGELOG.md Cargo.toml hoop-ui/web/package.json
-
-# Commit with version message
-git commit -m "Release v0.2.0"
-
-# Create annotated tag
-git tag -a v0.2.0 -m "HOOP v0.2.0"
-
-# Push commit and tag
-git push origin main
-git push origin v0.2.0
-```
-
-#### 4. Build Docker image (automated)
-
-The `hoop-build` WorkflowTemplate in `iad-ci` builds and pushes the Docker image:
-
-```bash
-# Manually trigger the build (or wait for webhook trigger)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-build-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-build
-  arguments:
-    parameters:
-      - name: image_tag
-        value: latest
-EOF
-
-# Watch for workflow creation
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig get workflows -n argo-workflows -w | grep hoop-build
-
-# Stream logs from build step
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig logs -n argo-workflows <pod-name> -c build-image -f
-```
-
-**Expected workflow behavior:**
-1. Clones HOOP from GitHub
-2. Uses Kaniko to build Docker image from `Dockerfile`
-3. Pushes `ronaldraygun/hoop:latest` to Docker Hub
-
-**Troubleshooting:**
-
-```bash
-# Check workflow phase
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig get workflow <name> -n argo-workflows -o jsonpath='{.status.phase} - {.status.message}'
-
-# Get per-node failure details
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig get workflow <name> -n argo-workflows -o json | python3 -c "
-import json,sys
-w = json.load(sys.stdin)
-for node in w['status'].get('nodes',{}).values():
-    if node.get('phase') in ('Failed','Error'):
-        print(node['displayName'], '-', node['phase'])
-        print('  msg:', node.get('message',''))
-"
-```
-
-#### 5. Create GitHub Release with binaries (manual)
-
-Until `hoop-ci` is implemented, binary releases are manual:
-
-```bash
-# Build release binaries locally
-cargo build --profile --release -p hoop-cli -p hoop-mcp
-strip target/release/hoop target/release/hoop-mcp
-
-# Create GitHub Release
-gh release create v0.2.0 \
-  --repo jedarden/HOOP \
-  --title "HOOP v0.2.0" \
-  --notes "See CHANGELOG.md for details" \
-  target/release/hoop \
-  target/release/hoop-mcp
-```
-
-#### 6. Verify Docker Hub image
-
-#### 5. Verify GitHub Release
-
-```bash
-# Check release exists
-gh release view v0.2.0 --repo jedarden/HOOP
-
-# Verify artifacts
-gh release view v0.2.0 --repo jedarden/HOOP --json assets,name,url
-
-# Expected assets:
-# - hoop (linux-x86_64 binary)
-# - hoop-mcp (linux-x86_64 binary)
-```
-
-#### 6. Verify Docker Hub image
-
-```bash
-# Check image was pushed
-docker pull ronaldraygun/hoop:latest
-
-# Verify image metadata
-docker inspect ronaldraygun/hoop:latest | jq '.[0].Created'
-
-# Run smoke test
-docker run --rm ronaldraygun/hoop:latest hoop --version
-```
-
-#### 7. Post-release verification
-
-Test installation on a fresh host to ensure release artifacts work:
-
-```bash
-# Download and install binary
-curl -sSL https://github.com/jedarden/HOOP/releases/latest/download/hoop \
-  -o /tmp/hoop && chmod +x /tmp/hoop
-
-# Verify version
-/tmp/hoop --version
-
-# Test daemon startup (dry-run)
-/tmp/hoop --help
-
-# Test Docker image
-docker run --rm -p 3000:3000 ronaldraygun/hoop:latest
-```
-
-**Verification checklist:**
-- [ ] Binary downloads and executes
-- [ ] `hoop --version` reports correct version
-- [ ] `hoop --help` displays usage
-- [ ] Docker image pulls and runs
-- [ ] CHANGELOG.md entry is complete and accurate
-- [ ] No `[Unreleased]` entries remain (except new section header)
-
-### Manual Binary Release
-
-Until `hoop-ci` is implemented, binary releases require manual building and uploading:
-
-```bash
-# 1. Build release binaries
-cargo build --release -p hoop-cli -p hoop-mcp
-
-# 2. Strip debug symbols (reduces size by ~80%)
-strip target/release/hoop target/release/hoop-mcp
-
-# 3. Verify binaries work
-./target/release/hoop --version
-./target/release/hoop-mcp --version
-
-# 4. Create GitHub Release with binaries attached
-gh release create v0.2.0 \
-  --repo jedarden/HOOP \
-  --title "HOOP v0.2.0" \
-  --notes "Release notes:
-
-$(awk '/## \[0\.2\.0\]/,/^## / {print}' CHANGELOG.md | head -n -1)
-" \
-  target/release/hoop#hoop-linux-x86_64 \
-  target/release/hoop-mcp#hoop-mcp-linux-x86_64
-```
-
-**Planned automation:** The future `hoop-ci` workflow will automate this process, including:
-- CI checks (`fmt`, `clippy`, `test`)
-- Cross-platform binary builds
-- Automatic GitHub Release creation
-- Triggered on tag push via GitHub webhook
-
-### Rollback Procedure
-
-If a release has critical issues, follow the rollback process:
-
-#### Option 1: Hotfix patch release (preferred)
-
-Fix the issue in main and release a new patch version:
-
-```bash
-# 1. Fix the bug
-vim <affected-files>
-
-# 2. Bump to patch version (e.g., 0.2.0 → 0.2.1)
-vim Cargo.toml
-vim hoop-ui/web/package.json
-vim CHANGELOG.md  # Document fix under new [0.2.1] section
-
-# 3. Commit and tag
-git add -A
-git commit -m "Hotfix: fix critical issue in v0.2.0"
-git tag -a v0.2.1 -m "HOOP v0.2.1 (hotfix)"
-git push origin main
-git push origin v0.2.1
-
-# 4. Build and push new Docker image
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-build-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-build
-EOF
-
-# 5. Create new GitHub Release with fixed binaries
-cargo build --release -p hoop-cli -p hoop-mcp
-strip target/release/hoop target/release/hoop-mcp
-gh release create v0.2.1 --repo jedarden/HOOP \
-  --title "HOOP v0.2.1 (hotfix)" \
-  --notes "Hotfix for critical issue in v0.2.0" \
-  target/release/hoop target/release/hoop-mcp
-```
-
-#### Option 2: Delete release and tag (emergency only)
-
-Use this only if the release is broken and cannot be fixed with a patch:
-
-```bash
-# 1. Delete the GitHub release
-gh release delete v0.2.0 --repo jedarden/HOOP --yes
-
-# 2. Delete the tag locally and remotely
-git tag -d v0.2.0
-git push origin :refs/tags/v0.2.0
-
-# 3. Fix the issue, bump version again, and re-release
-```
-
-**Pitfalls:**
-- **Binary users:** Users who already installed the broken release will need to reinstall. Document the hotfix release prominently in CHANGELOG.
-- **Docker users:** `ronaldraygun/hoop:latest` will be fixed on next release. Tagged versions (e.g., `ronaldraygun/hoop:v0.2.0`) cannot be deleted from Docker Hub—push a new image to the same tag if needed.
-- **Cached artifacts:** GitHub CDN caches releases. Allow up to 30 minutes for propagation before declaring rollback complete.
-
-### Dry-Run Release Test
-
-Before cutting a real release, test the process end-to-end with a dummy version:
-
-```bash
-# 1. Create a test branch
-git checkout -b release-dry-run
-
-# 2. Bump to test version (not to be released)
-vim Cargo.toml  # Change: version = "0.0.0-test"
-vim hoop-ui/web/package.json  # Change: "version": "0.0.0-test"
-
-# 3. Commit and tag
-git add Cargo.toml hoop-ui/web/package.json
-git commit -m "Test release (dry-run)"
-git tag -a v0.0.0-test -m "HOOP v0.0.0-test (dry-run)"
-
-# 4. Test local binary build
-cargo build --release -p hoop-cli -p hoop-mcp
-./target/release/hoop --version  # Should report 0.0.0-test
-
-# 5. Test GitHub Release creation (dry-run mode)
-gh release create v0.0.0-test \
-  --repo jedarden/HOOP \
-  --title "DRY-RUN: HOOP v0.0.0-test" \
-  --notes "This is a test release. Delete after verification." \
-  --draft \
-  target/release/hoop#hoop-linux-x86_64
-
-# 6. Verify release looks correct
-gh release view v0.0.0-test --repo jedarden/HOOP
-
-# 7. Cleanup after test
-git checkout main
-git branch -D release-dry-run
-git tag -d v0.0.0-test
-gh release delete v0.0.0-test --repo jedarden/HOOP --yes
-```
-
-### Version Scheme Reference
-
-HOOP follows [Semantic Versioning 2.0.0](https://semver.org/):
-
-| Kind | Example | When to use |
-|------|---------|-------------|
-| MAJOR | `1.0.0` → `2.0.0` | Breaking schema changes, removed APIs, incompatible migrations |
-| MINOR | `1.0.0` → `1.1.0` | New features, additive schema fields, backwards-compatible changes |
-| PATCH | `1.0.0` → `1.0.1` | Bug fixes, performance improvements, no schema shape changes |
-
-**Current version:** `0.1.0` (initial development release—breaking changes may occur before `1.0.0`)
-
-### Planned Automation: hoop-ci Workflow
-
-The `hoop-ci` WorkflowTemplate is planned but not yet implemented. When complete, it will automate the full release process on tag push:
-
-**Expected workflow behavior:**
-1. Clone HOOP from trusted source (ignoring webhook payload for security)
-2. Install Rust toolchain + gh CLI
-3. Build web UI (`hoop-ui/web`)
-4. Run CI checks: `cargo fmt --check`, `cargo clippy`, `cargo test`
-5. Extract version from `Cargo.toml` workspace
-6. Build release binaries (`hoop`, `hoop-mcp`) for `x86_64-unknown-linux-gnu`
-7. Create GitHub Release with binaries attached
-8. Push Docker image to `ronaldraygun/hoop:latest`
-
-**Trigger:** GitHub webhook on tag push (`v*.*.*`)
-
-**To implement:** Create `.argo/workflowtemplates/hoop-ci.yaml` modeled after existing CI workflows (e.g., `needle-ci`, `forge-ci` in `declarative-config`)
-
-**Current version:** `0.1.0` (initial development release—breaking changes may occur before `1.0.0`)
-
-## Security Scanning
-
-> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
-> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
-> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
-> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
-> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
-> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
-> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
-> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
-> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
-> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
-> stay as a record of the old pipeline until the port replaces them.
-
-HOOP includes automated dependency and security scanning via Argo Workflows. Scanning runs on:
-- **Every CI build:** Blocking security audit (cargo audit, pnpm audit, trivy fs) + image scan
-- **Weekly schedule:** Non-blocking full security scan via CronWorkflow
-- **Release gates:** Same CI pipeline blocks releases on vulnerabilities
-
-### Architecture
-
-| Component | Location | Behavior |
-|-----------|----------|----------|
-| `hoop-ci` WorkflowTemplate | declarative-config/k8s/iad-ci/argo-workflows/hoop-ci-workflowtemplate.yml | CI pipeline with blocking security-audit step |
-| `hoop-security-scan` WorkflowTemplate | declarative-config/k8s/iad-ci/argo-workflows/hoop-security-scan-workflowtemplate.yml | Standalone security scanner (weekly scans, manual runs) |
-| `hoop-security-scan-weekly` CronWorkflow | declarative-config/k8s/iad-ci/argo-workflows/hoop-security-scan-cronworkflow.yml | Weekly non-blocking scans (Sundays 00:00 UTC) |
-
-### Running scans manually
-
-#### Full security scan (non-blocking, weekly mode)
-
-```bash
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-security-scan-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-security-scan
-  arguments:
-    parameters:
-      - name: fail_on_vuln
-        value: "false"
-EOF
-```
-
-#### Release gate scan (blocking on vulnerabilities)
-
-```bash
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-release-gate-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-security-scan
-  arguments:
-    parameters:
-      - name: fail_on_vuln
-        value: "true"  # Block on vulnerabilities
-EOF
-```
-
-### What gets scanned
-
-| Scanner | Target | What it detects | Failing condition |
-|---------|--------|-----------------|-------------------|
-| `cargo audit` | Rust dependencies (Cargo.lock) | RUSTSEC advisories, CVEs in crates | Unpatched vulnerabilities (no fix available) |
-| `pnpm audit` | npm dependencies (hoop-ui/web) | CVEs in npm packages | High/critical severity without patches |
-| `trivy fs` | Source tree | Secrets, misconfigurations, file-based vulns | HIGH/CRITICAL findings (blocking in CI) |
-| `trivy image` | Docker image | OS package vulns, base image issues | HIGH/CRITICAL vulnerabilities without patches |
-
-### Remediation flow
-
-#### 1. Rust dependencies (cargo audit)
-
-**Symptom:** `cargo audit` reports RUSTSEC advisory
-
-```bash
-# View advisory details locally
-cargo audit
-
-# Update affected dependencies
-cargo update -p <crate-name>
-
-# Verify fix
-cargo audit
-```
-
-**If no update available:**
-- Check advisory for workaround
-- Evaluate severity for your threat model
-- Document exception in project notes if acceptable
-
-#### 2. npm dependencies (pnpm audit)
-
-**Symptom:** `pnpm audit` reports CVE
-
-```bash
-# View vulnerabilities
-cd hoop-ui/web
-pnpm audit
-
-# Auto-fix where possible
-pnpm audit --fix
-
-# Manual update for specific package
-pnpm update <package-name>
-
-# Verify fix
-pnpm audit
-```
-
-**If no update available:**
-- Check `pnpm audit --why` for dependency tree
-- Consider overrides for transitive deps (last resort)
-- Document exception if acceptable
-
-#### 3. Secrets detected (trivy fs)
-
-**Symptom:** Trivy reports secrets in source tree
-
-```bash
-# Run locally for details
-trivy fs --scanners secret .
-
-# Common false positives:
-# - Test fixtures with dummy credentials
-# - Example config files
-# - Documentation with placeholders
-
-# Remediation:
-# 1. If real secret: rotate it immediately, remove from git history
-# 2. If false positive: add to .trivyignore or move to examples/
-```
-
-**Rotating leaked secrets:**
-- GitHub personal access tokens → Regenerate at github.com/settings/tokens
-- API keys → Check provider's key management interface
-- Database credentials → Change password, update config
-
-#### 4. Image vulnerabilities (trivy image)
-
-**Symptom:** Trivy reports HIGH/CRITICAL vulns in Docker image
-
-```bash
-# Scan locally for details
-trivy image ronaldraygun/hoop:latest
-
-# Check base image
-trivy image debian:bookworm-slim
-
-# Remediation:
-# 1. Update base image (Dockerfile line 18)
-# 2. Rebuild and rescan
-```
-
-**If base image is the issue:**
-- Switch to newer debian-slim tag
-- Consider alternative minimal base if compatible
-
-### Weekly cron schedule
-
-The `hoop-security-scan-weekly` CronWorkflow runs every Sunday at 00:00 UTC:
-
-```bash
-# View cron workflow status
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig get cronworkflow hoop-security-scan-weekly -n argo-workflows
-
-# View recent weekly scan runs
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig get workflows -n argo-workflows -l workflows.argoproj.io/cronworkflow-name=hoop-security-scan-weekly
-```
-
-### Release gating
-
-Before creating a GitHub Release, the CI pipeline already runs blocking scans. The `hoop-ci` workflow includes:
-- `security-audit` step: cargo audit + pnpm audit + trivy fs (blocking)
-- `image-security-scan` step: trivy image (blocking)
-
-If you need to run a standalone release gate:
-
-```bash
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-release-gate-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-security-scan
-  arguments:
-    parameters:
-      - name: fail_on_vuln
-        value: "true"
-EOF
-```
-
-### Monitoring and alerts
-
-- **Workflow failures:** Check Argo UI at `https://argo-ci.ardenone.com`
-- **Weekly reports:** CronWorkflow runs every Sunday; check results Monday
-- **CI failures:** Security audit step in `hoop-ci` blocks releases on vulnerabilities
-
-### Exclusions and false positives
-
-For known false positives, create `.trivyignore`:
-
-```gitignore
-# Test fixtures with dummy credentials
-**/fixtures/test-secret.txt
-**/tests/fixtures/*.env
-
-# Example config files (documented as placeholders)
-docs/examples/config.yml
-```
-
-### Local testing
-
-Test security scans locally before pushing:
-
-```bash
-# Cargo audit
-cargo install cargo-audit
-cargo audit
-
-# pnpm audit
-cd hoop-ui/web
-pnpm audit
-
-# Trivy fs scan
-trivy fs --scanners vuln,secret .
-
-# Trivy image scan (requires Docker)
-docker build -t hoop:test .
-trivy image hoop:test
-```
+The CronWorkflow query may return NotFound until the port is deployed. For
+local diagnosis, run the applicable scanner against the checked-out revision
+and record its actual exit status. Use an image tag or digest recorded by the
+release, not a floating tag. Remediate findings in the source repository and
+rerun the affected check.
+
+### CI ownership
+
+`declarative-config/k8s/ardenone-cluster/ci/` is the GitOps source for
+HOOP-specific CI and scan templates. Shared `argo-ci-templates` steps are
+vendored there; changes to the shared library belong upstream. The single
+`k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` owns the Forgejo
+push route. The lane requires `ci-workflow`, `ci-runner`, the CI toleration,
+`dell-micro-bravo` placement, `ci-lanes` semaphore, and explicit resources.
 
 ## Risk Pattern Management
 

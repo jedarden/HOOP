@@ -1,16 +1,10 @@
 # Load Testing
 
-> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
-> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
-> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
-> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
-> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
-> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
-> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
-> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
-> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
-> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
-> stay as a record of the old pipeline until the port replaces them.
+HOOP's load test is a Phase 2 exit gate (plan §10). The ardenone-cluster
+CI port is pending under `declarat-33d4f455`; no HOOP load-test workflow is
+currently proven in namespace `ci`. Run the test locally for now and record
+the actual result. A workflow becomes CI evidence only after a real push
+produces a matching successful run.
 
 ## Overview
 
@@ -119,75 +113,23 @@ The load test is a **Phase 2 exit gate** (plan §10). A full-scale run (20×5×3
 **Phase 2 Exit Criteria:**
 - Load test: 20 projects × 5 workers × 300 beads synthetic run completes within responsiveness budget
 
-### Argo Workflows (CI/CD)
+### Argo Workflows status
 
-The `hoop-load-test` WorkflowTemplate (`.argo/workflowtemplates/hoop-load-test.yaml`) runs in the `iad-ci` cluster.
-
-**What it does:**
-1. Clones the HOOP repository
-2. Builds the daemon (`cargo build --release --bin hoop-daemon`)
-3. Populates testrepo with synthetic load data
-4. Runs Rust integration tests (`load_test_ci_performance_budgets`)
-5. Measures API latency, memory usage, and WS fan-out lag
-6. Asserts all performance budgets are satisfied
-7. Fails the workflow if any budget is exceeded
-
-### Workflow Scales
-
-Load tests run in CI with different scales based on context:
-
-| Context | Scale | Required |
-|---------|-------|----------|
-| Pull Request | Medium (5x2x50) | Optional (doesn't block) |
-| Main Branch Push | Medium (5x2x50) | Runs but doesn't block |
-| Release Tag | Full (20x5x300) | Required (blocks release) |
-| Phase 2 Exit Gate | Full (20x5x300) | Required (blocks phase completion) |
-| Manual Dispatch | User selected | Optional |
-
-### Manual CI Trigger
-
-**Via Argo Workflows (iad-ci cluster):**
+The old standalone load-test template is not an active ardenone-cluster
+submission path. The port should use shared `argo-ci-templates` where
+possible and place any HOOP-specific load-test step in the GitOps source
+`declarative-config/k8s/ardenone-cluster/ci/`, with the required `ci` lane
+header. Inspect a run after the port with read-only commands:
 
 ```bash
-# Medium-scale (quick validation)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-load-test-medium-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-load-test
-  arguments:
-    parameters:
-      - name: scale
-        value: medium
-EOF
-
-# Full-scale (Phase 2 exit gate validation)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig create -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: hoop-load-test-full-
-  namespace: argo-workflows
-spec:
-  workflowTemplateRef:
-    name: hoop-load-test
-  arguments:
-    parameters:
-      - name: scale
-        value: full
-EOF
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
 ```
 
-**Via Argo UI:**
-1. Navigate to `https://argo-ci.ardenone.com` (Tailscale VPN required)
-2. Go to Workflow Templates → hoop-load-test
-3. Click "Submit Workflow"
-4. Select scale (medium/full)
-5. Click "Submit"
+Require a matching revision, a `Succeeded` phase, and the full 20 × 5 × 300
+performance budget before treating this as the Phase 2 gate.
 
 ## Test Output
 
@@ -297,6 +239,6 @@ The load test uses synthetic data that doesn't require external fixtures. For in
 - **Feeds into:** hoop-ttb.7.11 (Performance budget verification in CI)
 - **Implementation:** `hoop-daemon/src/load_test.rs`
 - **Integration tests:** `hoop-daemon/tests/load_test_integration.rs`
-- **CI workflow:** `.argo/workflowtemplates/hoop-load-test.yaml`
-- **CI script:** `.github/scripts/run-performance-budget-test.sh`
+- **CI source:** `declarative-config/k8s/ardenone-cluster/ci/` after the port
+- **CI source:** `declarative-config/k8s/ardenone-cluster/ci/` after the port
 - **Example:** `hoop-daemon/examples/load-test-runner.rs`

@@ -113,7 +113,7 @@ The human-interface agent has access to these tools via the MCP server:
 
 2. **Cross-Project Stitch Propagation** — Sibling project detection:
    - Recognizes when a fix pattern applied in one project has structural siblings
-   - Surfaces: "you just closed `fix Calico IP selection` in `iad-acb`. The same pattern exists in `iad-ci`, `rs-manager`..."
+   - Surfaces: "you just closed `fix Calico IP selection` in `iad-acb`. The same pattern exists in `ardenone-cluster`, `rs-manager`..."
    - Always preview; operator accepts per-project or all-at-once
 
 3. **Reflection Ledger** — Learn from repetition:
@@ -182,7 +182,7 @@ Do not plan or build features that do any of these:
 - **Web:** `axum` server, React + Vite + TypeScript + Jotai client, Zod schemas shared via JSON Schema draft-07 + `typify` (Rust) + `json-schema-to-typescript` (TS).
 - **Storage:** SQLite (`~/.hoop/fleet.db`) for audit log, Stitch state, Pattern state, Reflection Ledger. Never stores bead state.
 - **Bead API:** shell out to the configured `bead` binary. Never open `.beads/beads.db` directly.
-- **CI/CD:** Argo Workflows on **ardenone-cluster, namespace `ci`** (not GitHub Actions — those are disabled across this environment). iad-ci is retired (unschedulable since 2026-11-30, hard stop 2026-12-08); do not submit to or poll it. Shared templates are the `argo-ci-templates` library vendored under `declarative-config/k8s/ardenone-cluster/ci/`; triggers are the one `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor (Forgejo push webhook → `https://webhooks-ardenone-cluster.ardenone.com/ci-push`). Read-only status: `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`. HOOP's own pipeline (`hoop-ci`, `hoop-security-scan-weekly`; `declarative-config/docs/spot-exit/ci-move-list.md` row 34) is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455** — until it is ported there is no HOOP CI run; verify locally.
+- **CI/CD:** The shared Argo Workflows lane is on **ardenone-cluster**, namespace `ci`. Its GitOps source is `declarative-config/k8s/ardenone-cluster/ci/`, with shared `argo-ci-templates` and the single `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` for Forgejo pushes to `https://webhooks-ardenone-cluster.ardenone.com/ci-push`. HOOP has **no live route or workflow there yet**; the port is tracked by `declarat-33d4f455` (move-list row 34). Verify locally until a real HOOP push yields a matching `Succeeded` workflow. Read-only inspection: `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`. Do not submit to the retired CI cluster or use GitHub Actions as a deployment path.
 - **Deployment:** single binary installed at `~/.local/bin/hoop`, run as a systemd user service, exposed on a Tailscale hostname. Optional container image as a secondary artifact.
 
 ## Event and process invariants

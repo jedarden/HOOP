@@ -200,23 +200,27 @@ HOOP exposes an MCP server for use by external LLM clients and tool integrations
 
 ## CI/CD
 
-HOOP's CI/CD is Argo Workflows. The former pipeline ran on the `iad-ci` cluster, which is **retired** (unschedulable since 2026-11-30, hard stop 2026-12-08). CI now runs on **ardenone-cluster, namespace `ci`** (shared `argo-ci-templates` library under `declarative-config/k8s/ardenone-cluster/ci/`, triggered by `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` via `https://webhooks-ardenone-cluster.ardenone.com/ci-push`; read-only status: `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`). HOOP's pipeline (move-list row 34 in `declarative-config/docs/spot-exit/ci-move-list.md`) is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; until it lands, nothing runs on push. The steps below describe the pipeline as it ran on iad-ci and as it is to be ported.
+The shared Argo Workflows lane runs on **ardenone-cluster**, namespace `ci`.
+HOOP's route is **not yet installed**: the Forgejo push filter and
+HOOP-specific workflow are tracked by `declarat-33d4f455` (move-list row 34).
+Until a real push produces a matching `Succeeded` HOOP workflow, verify
+locally and do not treat a push as passing CI.
 
-**Trigger:** GitHub webhook → Argo Events → Sensor → Workflow submission
+The GitOps source is `declarative-config/k8s/ardenone-cluster/ci/`, using
+shared `argo-ci-templates` for Rust, Node, and container steps. The single
+`k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` receives Forgejo
+push events at `https://webhooks-ardenone-cluster.ardenone.com/ci-push`.
+HOOP-specific browser and security steps belong in the ported template.
 
-**Pipeline includes:**
-- Rust build, test, and lint (clippy, rustfmt)
-- Web UI build and test (pnpm, Playwright E2E)
-- Security audit (cargo audit, pnpm audit, trivy)
-- OpenAPI spec validation
-- Schema drift detection
-- Code coverage (80% threshold)
-- Load tests (conditional)
-- Docker image build and push
-- GitHub release creation
-- Image security scanning
+Read-only status:
 
-**Manual trigger / setup:** [`docs/webhook-setup.md`](docs/webhook-setup.md) describes the retired iad-ci path and is kept for history only. A ported repo is added to the ardenone-cluster lane per `declarative-config/docs/spot-exit/ci-skeleton.md` (a `/ci-push` Forgejo webhook plus an entry in `ci-generic-sensor.yml`); there is no agent write path for manual submission.
+```bash
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
+```
+
+See [CI setup](docs/ci-test-setup.md) and
+[Forgejo webhook setup](docs/webhook-setup.md) for the port contract and
+verification procedure.
 
 ## Building
 
