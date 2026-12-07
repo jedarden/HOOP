@@ -1,5 +1,17 @@
 # HOOP Load Test Infrastructure
 
+> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
+> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
+> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
+> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
+> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
+> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
+> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
+> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
+> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
+> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
+> stay as a record of the old pipeline until the port replaces them.
+
 ## Overview
 
 The load test driver generates concurrent synthetic event streams (20 projects × 5 workers × 300 beads) and drives the daemon. It asserts:

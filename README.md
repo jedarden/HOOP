@@ -200,7 +200,7 @@ HOOP exposes an MCP server for use by external LLM clients and tool integrations
 
 ## CI/CD
 
-HOOP uses automated CI/CD via Argo Workflows on the `iad-ci` cluster. The pipeline runs automatically on push to the `main` branch.
+HOOP's CI/CD is Argo Workflows. The former pipeline ran on the `iad-ci` cluster, which is **retired** (unschedulable since 2026-11-30, hard stop 2026-12-08). CI now runs on **ardenone-cluster, namespace `ci`** (shared `argo-ci-templates` library under `declarative-config/k8s/ardenone-cluster/ci/`, triggered by `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` via `https://webhooks-ardenone-cluster.ardenone.com/ci-push`; read-only status: `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`). HOOP's pipeline (move-list row 34 in `declarative-config/docs/spot-exit/ci-move-list.md`) is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; until it lands, nothing runs on push. The steps below describe the pipeline as it ran on iad-ci and as it is to be ported.
 
 **Trigger:** GitHub webhook → Argo Events → Sensor → Workflow submission
 
@@ -216,9 +216,7 @@ HOOP uses automated CI/CD via Argo Workflows on the `iad-ci` cluster. The pipeli
 - GitHub release creation
 - Image security scanning
 
-**Manual trigger:** See [`docs/webhook-setup.md`](docs/webhook-setup.md) for manual workflow execution instructions.
-
-**Setup:** The webhook infrastructure is deployed in the cluster. To enable automatic triggers, configure the GitHub repository webhook as documented in [`docs/webhook-setup.md`](docs/webhook-setup.md).
+**Manual trigger / setup:** [`docs/webhook-setup.md`](docs/webhook-setup.md) describes the retired iad-ci path and is kept for history only. A ported repo is added to the ardenone-cluster lane per `declarative-config/docs/spot-exit/ci-skeleton.md` (a `/ci-push` Forgejo webhook plus an entry in `ci-generic-sensor.yml`); there is no agent write path for manual submission.
 
 ## Building
 

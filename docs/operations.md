@@ -886,6 +886,18 @@ rm ~/.local/bin/hoop
 
 ## Release Playbook
 
+> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
+> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
+> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
+> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
+> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
+> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
+> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
+> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
+> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
+> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
+> stay as a record of the old pipeline until the port replaces them.
+
 This section documents the end-to-end release process for HOOP, from version bump to post-release verification.
 
 > **Note:** The full CI/CD pipeline (GitHub releases with binaries) is planned but not yet implemented. Currently, only Docker image builds are automated via `hoop-build.yaml`. See "Current State" below.
@@ -893,7 +905,7 @@ This section documents the end-to-end release process for HOOP, from version bum
 ### Prerequisites
 
 - **GitHub access:** Write access to `jedarden/HOOP` (for releases and manual binary uploads)
-- **Argo Workflows access:** `iad-ci` cluster kubeconfig (for monitoring CI)
+- **Argo Workflows access:** read-only `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci` (CI moved off the retired `iad-ci` cluster; HOOP's pipeline is NEEDS-PORT there, tracked by declarat-33d4f455)
 - **Docker Hub access:** `ronaldraygun/hoop` repository (automated via `docker-hub-registry` secret)
 - **Workspace:** Clean git working directory (no uncommitted changes)
 
@@ -1256,6 +1268,18 @@ The `hoop-ci` WorkflowTemplate is planned but not yet implemented. When complete
 **Current version:** `0.1.0` (initial development release—breaking changes may occur before `1.0.0`)
 
 ## Security Scanning
+
+> **Retired path (2026-12-07).** Every `iad-ci` command, URL (`argo-ci.ardenone.com`,
+> `webhooks-ci.ardenone.com`) and `k8s/iad-ci/...` path in this document refers to the
+> iad-ci cluster, which is retired (unschedulable since 2026-11-30, hard stop 2026-12-08).
+> Do not run them. CI now runs on **ardenone-cluster, namespace `ci`**: shared templates
+> under `declarative-config/k8s/ardenone-cluster/ci/`, the one
+> `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor, Forgejo push webhooks to
+> `https://webhooks-ardenone-cluster.ardenone.com/ci-push`, read-only status via
+> `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
+> HOOP's pipeline (move-list row 34, `declarative-config/docs/spot-exit/ci-move-list.md`)
+> is **NEEDS-PORT on ardenone-cluster, tracked by declarat-33d4f455**; the commands below
+> stay as a record of the old pipeline until the port replaces them.
 
 HOOP includes automated dependency and security scanning via Argo Workflows. Scanning runs on:
 - **Every CI build:** Blocking security audit (cargo audit, pnpm audit, trivy fs) + image scan
