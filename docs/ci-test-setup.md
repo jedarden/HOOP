@@ -12,8 +12,11 @@ The GitOps source is `declarative-config`. Follow
 provides `rust-verify`, `node-verify`, and `container-build`; put HOOP-specific
 steps such as Playwright and security scanning in narrowly scoped templates.
 The single `k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` Sensor
-routes Forgejo push events. Add HOOP to that Sensor's repository filter and
-configure the Forgejo push webhook at
+routes Forgejo push events. Add a HOOP push dependency with a `jedarden/HOOP`
+repository filter and a matching trigger that submits the HOOP workflow;
+the existing `rust-run` dependency handles on-demand requests, not pushes.
+Filter the new dependency to `main` and decide its code-change filter as part
+of the port. Configure the Forgejo push webhook at
 `https://webhooks-ardenone-cluster.ardenone.com/ci-push` using the documented
 secret handoff. Do not copy a webhook secret into a command or document.
 

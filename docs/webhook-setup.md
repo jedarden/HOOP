@@ -8,18 +8,21 @@ route, so pushing `main` currently does not demonstrate a HOOP CI run.
 
 Use `declarative-config/docs/spot-exit/ci-skeleton.md` for the maintained
 procedure. In `declarative-config`, add `jedarden/HOOP` to the appropriate
-repository filter of
-`k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml`, and add the
-HOOP-specific workflow steps under `k8s/ardenone-cluster/ci/`. Shared
+push dependency filter in
+`k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml` and add a matching
+trigger that submits the HOOP workflow. The existing `rust-run` dependency
+handles on-demand requests, not pushes. Add the HOOP-specific workflow steps
+under `k8s/ardenone-cluster/ci/`. Shared
 `argo-ci-templates` steps should be reused for Rust, Node, and container
 builds. The workflow runs in namespace `ci` with the required lane policy.
 
 Register a **Forgejo push webhook** for the HOOP repository. Its endpoint is
 `https://webhooks-ardenone-cluster.ardenone.com/ci-push`; use the bearer header
 and secret handoff described in the CI skeleton. Never print or paste the
-token into a shell command, document, or log. The Sensor filters events to
-`main`; a push that only changes `.beads/`, `docs/`, or Markdown files may be
-intentionally ignored by the lane's path filters.
+token into a shell command, document, or log. The planned HOOP push dependency
+must filter events to `main`; its code-change filter must be set during the
+port. Use a code push for verification, since a docs-only push may be filtered
+out once that policy is installed.
 
 ## Verify delivery
 

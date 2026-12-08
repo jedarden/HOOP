@@ -201,7 +201,7 @@ HOOP exposes an MCP server for use by external LLM clients and tool integrations
 ## CI/CD
 
 The shared Argo Workflows lane runs on **ardenone-cluster**, namespace `ci`.
-HOOP's route is **not yet installed**: the Forgejo push filter and
+HOOP's route is **not yet installed**: the Forgejo push dependency, trigger, and
 HOOP-specific workflow are tracked by `declarat-33d4f455` (move-list row 34).
 Until a real push produces a matching `Succeeded` HOOP workflow, verify
 locally and do not treat a push as passing CI.
@@ -340,7 +340,7 @@ hoop config diff
 | `README.md` (this file) | Overview, concepts, CLI reference, building, running, configuration |
 | [`AGENTS.md`](AGENTS.md) | Repository guide for LLM contributors: terminology, non-goals, conventions |
 | [`CHANGELOG.md`](CHANGELOG.md) | Version history (Keep-a-Changelog / SemVer) |
-| [`docs/webhook-setup.md`](docs/webhook-setup.md) | GitHub webhook configuration for automatic CI/CD execution |
+| [`docs/webhook-setup.md`](docs/webhook-setup.md) | Forgejo webhook configuration for the planned CI push route |
 | [`docs/operations.md`](docs/operations.md) | Systemd service, logs, upgrades, backups, migrations |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common failures mapped to `hoop audit` output with recovery steps |
 | [`docs/plan/plan.md`](docs/plan/plan.md) | Full implementation plan: vision, principles, architecture, phased roadmap |
