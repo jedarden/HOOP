@@ -107,24 +107,19 @@ Status: ✓ PASS
 
 ## CI Gating
 
-The `.github/workflows/test.yml` file provides:
-
-1. **Unit Tests Job**
-   - Runs `cargo test --lib` on every push/PR
-   - Checks formatting (`cargo fmt --check`)
-   - Runs clippy with `-D warnings`
-   - Verifies tests complete within 60s budget
-
-2. **Coverage Job**
-   - Generates coverage report using `cargo-llvm-cov`
-   - Enforces >80% coverage threshold
-   - Uploads to Codecov for tracking
+The HOOP push workflow is being ported to the `ci` namespace on
+ardenone-cluster (move-list row 34, tracked by `declarat-33d4f455`). Until a
+real HOOP push produces a matching `Succeeded` workflow, run the tests and
+coverage checks locally. A push alone does not establish that these checks ran.
+See [CI test setup](ci-test-setup.md) for the target workflow and read-only
+inspection commands.
 
 ## Acceptance Criteria
 
 - [x] Coverage >80% on pure-function modules ✓
 - [x] Runs in <60s ✓ (achieved: ~20s)
-- [x] CI-gated (fails merge if coverage drops) ✓
+- [ ] CI-gated coverage threshold (pending the ardenone-cluster port and a
+      successful push-triggered workflow)
 
 ## Running Tests Locally
 
