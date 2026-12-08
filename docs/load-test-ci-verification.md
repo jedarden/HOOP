@@ -22,12 +22,14 @@ and the full run succeeds on the same commit used for the phase gate.
    the owning bead.
 
 Read-only inspection:
+Set `workflow_name` to the matching HOOP run from the first command.
 
 ```bash
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
+workflow_name='REPLACE_WITH_HOOP_WORKFLOW_NAME'
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workflow_name" -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflows.argoproj.io/workflow=$workflow_name"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
 Until then, use [local load-test instructions](load-test.md) and report

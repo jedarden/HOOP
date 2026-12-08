@@ -28,12 +28,14 @@ requests and limits. Keep the GitOps manifest as the source of truth.
 ## Inspect a run after a real push
 
 These commands are read-only and use the ardenone-cluster proxy:
+Set `workflow_name` to the matching HOOP run from the first command.
 
 ```bash
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
+workflow_name='REPLACE_WITH_HOOP_WORKFLOW_NAME'
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workflow_name" -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflows.argoproj.io/workflow=$workflow_name"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
 Confirm the workflow belongs to the HOOP push commit, has phase `Succeeded`,

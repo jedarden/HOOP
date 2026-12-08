@@ -77,12 +77,14 @@ header in `declarative-config/docs/spot-exit/ci-skeleton.md`. There is no
 approved manual cluster submission path in this guide.
 
 After a real code push, inspect the matching workflow read-only:
+Set `workflow_name` to the matching HOOP run from the first command.
 
 ```bash
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
+workflow_name='REPLACE_WITH_HOOP_WORKFLOW_NAME'
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workflow_name" -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflows.argoproj.io/workflow=$workflow_name"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
 Match the revision and require `Succeeded` plus the full 20 × 5 × 300
@@ -161,7 +163,8 @@ The load test runtime consists of:
 
 ### CI Resource Limits
 
-The Argo WorkflowTemplate configures the following resource limits:
+The pending Argo port must configure resource limits. The values below are
+proposed for its HOOP load-test step and are not deployed yet:
 
 ```yaml
 resources:
@@ -173,7 +176,8 @@ resources:
     cpu: "4000m"
 ```
 
-These limits are sufficient for the full-scale test. The daemon should stay well under the 400MB RSS ceiling even at full scale.
+Validate these proposed limits with the full-scale test after the port. The
+daemon must stay below the 400MB RSS ceiling during that run.
 
 ## CI job exit behavior
 

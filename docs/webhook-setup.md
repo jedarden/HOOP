@@ -28,12 +28,14 @@ out once that policy is installed.
 
 After a real code push to `main`, check the Forgejo webhook delivery status,
 then inspect the workflow and logs through the read-only cluster proxy:
+Set `workflow_name` to the matching HOOP run from the first command.
 
 ```bash
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
+workflow_name='REPLACE_WITH_HOOP_WORKFLOW_NAME'
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workflow_name" -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflows.argoproj.io/workflow=$workflow_name"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
 Match the workflow's repository and revision to the push, and require

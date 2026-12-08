@@ -50,7 +50,7 @@ The load test requires the following resources:
 - **Memory**: 4-8 GB RAM (daemon uses ~200-400MB under load)
 - **Disk**: ~500 MB temporary space for synthetic event data
 
-**CI Environment (Argo Workflows):**
+**Planned CI Environment (Argo Workflows; port pending):**
 - **CPU Request**: 1000m (1 core)
 - **CPU Limit**: 4000m (4 cores)
 - **Memory Request**: 2 Gi
@@ -120,12 +120,14 @@ submission path. The port should use shared `argo-ci-templates` where
 possible and place any HOOP-specific load-test step in the GitOps source
 `declarative-config/k8s/ardenone-cluster/ci/`, with the required `ci` lane
 header. Inspect a run after the port with read-only commands:
+Set `workflow_name` to the matching HOOP run from the first command.
 
 ```bash
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows --sort-by=.metadata.creationTimestamp
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow <workflow-name> -o yaml
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l workflows.argoproj.io/workflow=<workflow-name>
-kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs <pod-name> -c main
+workflow_name='REPLACE_WITH_HOOP_WORKFLOW_NAME'
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workflow_name" -o yaml
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflows.argoproj.io/workflow=$workflow_name"
+kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
 Require a matching revision, a `Succeeded` phase, and the full 20 × 5 × 300
@@ -239,6 +241,5 @@ The load test uses synthetic data that doesn't require external fixtures. For in
 - **Feeds into:** hoop-ttb.7.11 (Performance budget verification in CI)
 - **Implementation:** `hoop-daemon/src/load_test.rs`
 - **Integration tests:** `hoop-daemon/tests/load_test_integration.rs`
-- **CI source:** `declarative-config/k8s/ardenone-cluster/ci/` after the port
 - **CI source:** `declarative-config/k8s/ardenone-cluster/ci/` after the port
 - **Example:** `hoop-daemon/examples/load-test-runner.rs`
