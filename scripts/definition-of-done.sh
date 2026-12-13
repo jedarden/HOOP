@@ -54,7 +54,7 @@ run_cargo cargo test --workspace --exclude hoop-daemon \
 
 if [ "${1:-}" != "--fast" ]; then
   echo "=== cargo test --lib -p hoop-daemon (Phase 1 gate class, hangs skipped) ==="
-  run_cargo cargo test --lib -p hoop-daemon --test-threads=4 -- \
+  run_cargo cargo test --lib -p hoop-daemon -- --test-threads=4 \
     --skip integration_harness::tests::test_spawn_and_shutdown \
     --skip integration_test_client::tests::test_client_creation \
     || { echo "FAILED: hoop-daemon lib (recorded gate class)"; status=1; }
