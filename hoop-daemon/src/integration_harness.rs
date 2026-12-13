@@ -39,6 +39,43 @@ fn testrepo_root() -> PathBuf {
         .join("testrepo")
 }
 
+/// Make the startup audit's `tmux` check pass on hosts without tmux.
+///
+/// Stock CI builder images do not ship tmux, and the daemon treats its absence
+/// as a critical audit failure, so no test daemon would ever become ready. Tests
+/// using this harness never drive tmux, so a stub answering `tmux -V` is enough.
+/// A real tmux, when present, is left alone. The stub lives for the whole test
+/// process: every test daemon shares one `PATH`.
+fn ensure_tmux_for_audit() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::{Mutex, OnceLock};
+
+    static LOCK: Mutex<()> = Mutex::new(());
+    static STUB_DIR: OnceLock<TempDir> = OnceLock::new();
+
+    let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let found = std::process::Command::new("tmux")
+        .arg("-V")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if found || STUB_DIR.get().is_some() {
+        return Ok(());
+    }
+
+    let dir = TempDir::new()?;
+    let stub = dir.path().join("tmux");
+    fs::write(&stub, "#!/bin/sh\necho 'tmux 0.0 (hoop test stub)'\n")?;
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755))?;
+
+    let mut paths = vec![dir.path().to_path_buf()];
+    if let Some(path) = std::env::var_os("PATH") {
+        paths.extend(std::env::split_paths(&path));
+    }
+    std::env::set_var("PATH", std::env::join_paths(paths)?);
+    let _ = STUB_DIR.set(dir);
+    Ok(())
+}
+
 /// Test daemon handle
 ///
 /// Contains the base URL for API calls and a shutdown handle.
@@ -104,6 +141,8 @@ pub async fn spawn_test_daemon_with_config<F>(
 where
     F: FnOnce(&mut Config) + Send + 'static,
 {
+    ensure_tmux_for_audit()?;
+
     // Create temporary directory for test state
     let temp_dir = tempfile::TempDir::new()?;
     let hoop_dir = temp_dir.path().join(".hoop");
