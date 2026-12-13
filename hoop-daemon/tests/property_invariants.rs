@@ -592,9 +592,11 @@ mod status_monotonicity {
 
             // Days must be monotonically increasing (or equal if activity occurred)
             if activity_occurs {
-                // Activity resets the counter, so we can't assert monotonicity
-                // But we can assert the counter is valid (non-negative)
-                prop_assert!(days_later >= 0);
+                // Activity resets the counter, so we can't assert monotonicity.
+                // `days` is unsigned, so a non-negative check would be vacuously
+                // true and trips deny-by-default clippy::absurd_extreme_comparisons;
+                // the extraction below is the validity witness.
+                let _ = days_later;
             } else {
                 // No activity means counter must not decrease
                 prop_assert!(
