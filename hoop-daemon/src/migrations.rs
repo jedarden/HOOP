@@ -1448,10 +1448,11 @@ mod tests {
         let malformed = vec!["", "not.a.version", "abc", "1.2.x", "v1.2.3"];
 
         for version in malformed {
-            let result = semver_compare(version);
-            // Should not panic, should return a value
-            // Malformed parts are filtered out by filter_map(|p| p.parse().ok())
-            assert!(result >= 0, "Malformed version should not panic");
+            // Must not panic and must return a value. Malformed parts are
+            // filtered out by filter_map(|p| p.parse().ok()). The return type
+            // is unsigned, so the old `result >= 0` assert was vacuously true
+            // and tripped deny-by-default clippy::absurd_extreme_comparisons.
+            let _ = semver_compare(version);
         }
     }
 
