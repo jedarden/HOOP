@@ -1,9 +1,14 @@
 # HOOP CI test setup
 
-HOOP's CI target is Argo Workflows on **ardenone-cluster**, namespace `ci`.
-The HOOP push route and workflow are not yet installed there. The port is tracked
-by `declarat-33d4f455` (move-list row 34). Until a real push produces a successful
-HOOP workflow, verify code locally; a push is not evidence that CI ran.
+HOOP's CI runs on Argo Workflows on **ardenone-cluster**, namespace `ci`.
+A Forgejo push to `main` that touches anything other than `docs/`, `.beads/`, or
+Markdown files submits the shared `rust-verify` template as
+`hoop-ci-hoop-<sha12>`. It runs `cargo check`, advisory clippy, and
+`cargo test --workspace --exclude hoop-daemon`; fmt is off.
+
+Push CI does **not** run the `hoop-daemon` tests, web (pnpm) checks, Playwright,
+or load tests. Run those locally. The weekly security scan is installed but
+suspended. A green push run is evidence only for what it ran.
 
 ## Port contract
 
@@ -38,8 +43,8 @@ kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get pods -l "workflo
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
-Confirm the workflow belongs to the HOOP push commit, has phase `Succeeded`,
-and includes the required Rust, Node, browser, and security checks before
-recording it as CI evidence. If no HOOP workflow appears, inspect the Forgejo
-webhook delivery and the Sensor route in `declarative-config`; keep local
-verification as the gate until the port is live.
+Confirm the workflow belongs to the HOOP push commit and has phase `Succeeded`
+before recording it as CI evidence. Finished workflows are deleted after 30
+minutes (success) or 2 hours (failure), so record the name and phase promptly.
+If no HOOP workflow appears, inspect the Forgejo webhook delivery and the
+`hoop-push` dependency in the Sensor.

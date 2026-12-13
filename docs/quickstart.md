@@ -24,8 +24,8 @@ See [operations](operations.md) for service management and recovery.
 
 ## CI status
 
-The shared CI lane is on ardenone-cluster, namespace `ci`. HOOP's Forgejo
-push route has not yet been ported, so a push currently does not prove CI
-coverage. See [CI setup](ci-test-setup.md) for the read-only workflow checks.
+The shared CI lane is on ardenone-cluster, namespace `ci`. Code pushes to
+`main` run the Rust checks only, without the `hoop-daemon` tests or web checks.
+See [CI setup](ci-test-setup.md) for coverage and the read-only workflow checks.
 Use only a versioned container image whose published tag or digest has been
 verified for the intended release.

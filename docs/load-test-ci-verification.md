@@ -4,11 +4,11 @@ The plan's Phase 2 exit gate requires a synthetic 20 projects × 5 workers ×
 300 beads run within the responsiveness budget (plan §10 and §16.8).
 
 The earlier template review documented intended assertions but did not prove
-an active CI path. The current HOOP route and load-test workflow have not
-been verified on ardenone-cluster. The GitOps port belongs in
-`declarative-config/k8s/ardenone-cluster/ci/` under
-`declarat-33d4f455`. This gate remains **unproven** until the port is live
-and the full run succeeds on the same commit used for the phase gate.
+an active CI path. HOOP push CI is installed on ardenone-cluster, but it does
+not include a load-test workflow. This gate remains **unproven** until a
+load-test workflow is added in
+`declarative-config/k8s/ardenone-cluster/ci/` and the full run succeeds on the
+same commit used for the phase gate.
 
 ## Evidence required
 

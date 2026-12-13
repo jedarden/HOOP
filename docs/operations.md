@@ -899,8 +899,9 @@ for that exact revision succeeds. See [CI setup](ci-test-setup.md) and
 2. Run the required local verification against that commit: full `cargo test`,
    `cargo clippy -- -D warnings`, `cargo fmt --check`, web checks, and
    `hoop status --json | jq .` as required by the active phase gate.
-3. Once the port is live, inspect the matching HOOP workflow in `ci` and
-   confirm `Succeeded`. A successful webhook delivery alone is insufficient.
+3. Inspect the matching HOOP push workflow in `ci` and confirm `Succeeded`.
+   It does not cover `hoop-daemon` tests or web checks, and a successful
+   webhook delivery alone is insufficient.
 4. Build and verify versioned binary and image artifacts through the
    approved release flow. Pin an image by semver tag or digest; never use
    a floating image tag.
@@ -928,11 +929,11 @@ change an ArgoCD-managed object with a direct kubectl mutation.
 
 ## Security scanning
 
-The ardenone-cluster security scan is part of the HOOP CI port and is not yet
-an active release gate. The intended checks are `cargo audit`, `pnpm audit`,
-Trivy source scanning, and a scan of a pinned image. The weekly
-`hoop-security-scan-weekly` CronWorkflow also needs the port and must be
-verified in namespace `ci` before it is treated as scheduled coverage.
+The `hoop-security-scan-weekly` CronWorkflow and its `hoop-security-scan`
+template are installed in namespace `ci`, but the schedule is **suspended**, so
+it is not scheduled coverage or a release gate. It runs `cargo audit`,
+`pnpm audit`, and a Trivy source scan. Image scanning is off until the pinned
+`ronaldraygun/hoop:0.1.0` image is published.
 
 ### Inspect scan results
 
@@ -946,7 +947,7 @@ kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflow "$workf
 kubectl --server=http://traefik-ardenone-cluster:8001 -n ci logs -l "workflows.argoproj.io/workflow=$workflow_name" -c main --prefix=true
 ```
 
-The CronWorkflow query may return NotFound until the port is deployed. For
+No scan workflow appears while the schedule is suspended. For
 local diagnosis, run the applicable scanner against the checked-out revision
 and record its actual exit status. Use an image tag or digest recorded by the
 release, not a floating tag. Remediate findings in the source repository and

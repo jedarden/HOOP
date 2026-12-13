@@ -1,9 +1,8 @@
 # HOOP Load Test Infrastructure
 
-HOOP's load test targets the Phase 2 exit gate (plan §10). The
-ardenone-cluster CI port is pending under `declarat-33d4f455`; a successful
-HOOP load-test workflow has not yet been verified in namespace `ci`.
-Run the test locally until a real push proves the port.
+HOOP's load test targets the Phase 2 exit gate (plan §10). HOOP push CI on
+ardenone-cluster does not run it: no load-test workflow is installed in
+namespace `ci`. Run the test locally.
 
 ## Overview
 
@@ -92,9 +91,9 @@ performance budget before counting this as the Phase 2 exit gate.
 
 ## CI integration
 
-The shared ardenone-cluster lane is triggered by Forgejo push events. Its
-HOOP route is not yet installed. There is no GitHub Actions deployment path
-or active local `.argo/` template for this test.
+The shared ardenone-cluster lane runs HOOP's Rust checks on pushes to `main`,
+but not the load test. There is no GitHub Actions deployment path or local
+`.argo/` template for this test.
 
 ## Test Files
 

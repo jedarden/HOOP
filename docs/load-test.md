@@ -1,10 +1,8 @@
 # Load Testing
 
-HOOP's load test is a Phase 2 exit gate (plan §10). The ardenone-cluster
-CI port is pending under `declarat-33d4f455`; no HOOP load-test workflow is
-currently proven in namespace `ci`. Run the test locally for now and record
-the actual result. A workflow becomes CI evidence only after a real push
-produces a matching successful run.
+HOOP's load test is a Phase 2 exit gate (plan §10). HOOP push CI does not run
+it and no load-test workflow is installed in namespace `ci`. Run the test
+locally and record the actual result.
 
 ## Overview
 
