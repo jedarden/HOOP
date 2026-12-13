@@ -32,6 +32,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# CI runs without a terminal. Some hoop-cli `projects` tests reach a
+# confirmation prompt and expect EOF; under a pty they block forever.
+exec </dev/null
+
 run_cargo() {
   if command -v nix-shell >/dev/null 2>&1; then
     nix-shell --run "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/build/target} $*"
