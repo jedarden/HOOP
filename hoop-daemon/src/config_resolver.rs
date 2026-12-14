@@ -2578,9 +2578,13 @@ mod tests {
         );
     }
 
+    /// Serializes the tests that mutate the process-global `HOOP_ALLOW_BR_MISMATCH`.
+    static BR_MISMATCH_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// CLI allow_br_mismatch flag resolves correctly.
     #[test]
     fn allow_br_mismatch_cli_wins() {
+        let _env = BR_MISMATCH_ENV.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("HOOP_ALLOW_BR_MISMATCH", "true");
 
         let cli = CliOverrides {
@@ -2598,6 +2602,7 @@ mod tests {
     /// Env var allow_br_mismatch when no CLI flag.
     #[test]
     fn allow_br_mismatch_env_fallback() {
+        let _env = BR_MISMATCH_ENV.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("HOOP_ALLOW_BR_MISMATCH", "true");
 
         let cli = CliOverrides::default();

@@ -3685,6 +3685,9 @@ mod tests {
         assert!(session.complete);
     }
 
+    /// Serializes the tests that mutate the process-global `GEMINI_CLI_HOME`.
+    static GEMINI_HOME_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Test Gemini adapter registry-based path discovery (§A1 acceptance).
     ///
     /// Verifies that the adapter correctly discovers session directories:
@@ -3693,6 +3696,7 @@ mod tests {
     /// - Emits warning when both tmp/ and sessions/ exist
     #[test]
     fn gemini_adapter_registry_based_path_discovery() {
+        let _env = GEMINI_HOME_ENV.lock().unwrap_or_else(|e| e.into_inner());
         // Save original GEMINI_CLI_HOME
         let original_home = std::env::var("GEMINI_CLI_HOME").ok();
 
@@ -3748,6 +3752,7 @@ mod tests {
     /// Test Gemini adapter handles missing directories gracefully (§A1 acceptance).
     #[test]
     fn gemini_adapter_handles_missing_directories() {
+        let _env = GEMINI_HOME_ENV.lock().unwrap_or_else(|e| e.into_inner());
         // Save original GEMINI_CLI_HOME
         let original_home = std::env::var("GEMINI_CLI_HOME").ok();
 
