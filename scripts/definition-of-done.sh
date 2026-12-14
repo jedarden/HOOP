@@ -43,7 +43,21 @@ run_cargo() {
   fi
 }
 
+# The shared target dir outlives any one checkout, and cargo judges workspace
+# crates fresh by mtime. A `git archive` extraction carries commit-time mtimes,
+# older than the cached artifacts, so cargo would run binaries built from some
+# other (often deleted) checkout: stale code, and stale CARGO_MANIFEST_DIR paths
+# that fail every fixture and schema test (hoop-854503af). Bumping the .rs
+# mtimes rebuilds this checkout's crates; registry dependencies stay cached.
+# Repeated before each test run because a concurrent build of another checkout
+# can replace the artifacts between steps.
+claim_artifacts() {
+  find . \( -name target -o -name node_modules -o -name '.?*' \) -prune \
+    -o -type f -name '*.rs' -exec touch -c {} +
+}
+
 status=0
+claim_artifacts
 
 echo "=== cargo check --all-targets ==="
 run_cargo cargo check --all-targets || { echo "FAILED: cargo check"; status=1; }
@@ -52,6 +66,7 @@ echo "=== cargo clippy --all-targets (advisory; strict form blocked by the in-fl
 run_cargo cargo clippy --all-targets || { echo "FAILED: cargo clippy"; status=1; }
 
 echo "=== cargo test --workspace --exclude hoop-daemon ==="
+claim_artifacts
 run_cargo cargo test --workspace --exclude hoop-daemon \
   || { echo "FAILED: cargo test (non-daemon workspace)"; status=1; }
 
@@ -63,6 +78,7 @@ if [ "${1:-}" != "--fast" ]; then
     case "$name" in ''|'#'*) continue ;; esac
     skips+=" --skip $name"
   done < scripts/known-failing-daemon-tests.txt
+  claim_artifacts
   # shellcheck disable=SC2086  # word splitting of $skips is intended
   # Serial (one test thread). The suite mutates process-global environment
   # variables from several modules — fleet.rs and backup_pipeline.rs both
